@@ -1,0 +1,616 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>修車廠多項式大整理</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;700&display=swap');
+        
+        body {
+            font-family: 'Noto Sans TC', sans-serif;
+            background-color: #1a202c; /* Gray-900 */
+            color: #e2e8f0;
+            user-select: none;
+        }
+
+        /* 自定義捲軸 */
+        ::-webkit-scrollbar {
+            width: 8px;
+            height: 8px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #2d3748; 
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #4a5568; 
+            border-radius: 4px;
+        }
+
+        /* 物品基礎樣式 */
+        .game-item {
+            cursor: grab;
+            transition: all 0.2s ease;
+            touch-action: none;
+        }
+        .game-item:active {
+            cursor: grabbing;
+            transform: scale(1.1);
+        }
+        .game-item.selected {
+            box-shadow: 0 0 0 4px #4299e1;
+            transform: scale(1.1);
+            z-index: 50;
+        }
+
+        /* 放置區域樣式 */
+        .drop-zone {
+            transition: all 0.3s ease;
+        }
+        .drop-zone.drag-over {
+            background-color: rgba(66, 153, 225, 0.2);
+            border-color: #63b3ed;
+            transform: scale(1.02);
+        }
+        .drop-zone.correct-flash {
+            background-color: rgba(72, 187, 120, 0.3);
+            border-color: #48bb78;
+        }
+        .drop-zone.wrong-flash {
+            animation: shake 0.5s;
+            border-color: #f56565;
+        }
+
+        /* 動畫 */
+        @keyframes shake {
+            0% { transform: translateX(0); }
+            25% { transform: translateX(-5px); }
+            50% { transform: translateX(5px); }
+            75% { transform: translateX(-5px); }
+            100% { transform: translateX(0); }
+        }
+
+        @keyframes popIn {
+            0% { opacity: 0; transform: scale(0); }
+            80% { transform: scale(1.1); }
+            100% { opacity: 1; transform: scale(1); }
+        }
+        
+        .pop-in {
+            animation: popIn 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards;
+        }
+
+        /* 輸入框樣式優化 */
+        .input-dark {
+            background-color: #2d3748;
+            border: 1px solid #4a5568;
+            color: white;
+            padding: 0.5rem;
+            border-radius: 0.375rem;
+            width: 100%;
+        }
+        .input-dark:focus {
+            outline: none;
+            border-color: #ecc94b;
+            box-shadow: 0 0 0 2px rgba(236, 201, 75, 0.2);
+        }
+
+        /* 模式按鈕樣式 */
+        .mode-btn {
+            flex: 1;
+            padding: 0.75rem;
+            text-align: center;
+            border-radius: 0.5rem;
+            font-weight: bold;
+            cursor: pointer;
+            transition: all 0.2s;
+            border: 2px solid transparent;
+        }
+        .mode-btn.active {
+            background-color: #4299e1; /* Blue-500 */
+            color: white;
+            border-color: #2b6cb0;
+        }
+        .mode-btn.inactive {
+            background-color: #2d3748;
+            color: #a0aec0;
+            border-color: #4a5568;
+        }
+        .mode-btn.inactive:hover {
+            background-color: #4a5568;
+            color: white;
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col items-center justify-center p-4">
+
+    <!-- 標題區 -->
+    <header class="text-center mb-6">
+        <h1 class="text-3xl md:text-4xl font-bold text-yellow-400 mb-2">🔧 老闆的修車廠倉庫</h1>
+        <p class="text-gray-400">規則：不一樣的東西不能混在一起！幫老闆把零件歸位。</p>
+    </header>
+
+    <!-- 設定區 (遊戲開始前顯示) -->
+    <div id="setupPanel" class="bg-gray-800 p-6 rounded-xl shadow-2xl w-full max-w-xl border border-gray-700">
+        
+        <!-- 模式選擇區 -->
+        <div class="flex gap-4 mb-6">
+            <div id="btnModeTeaching" onclick="setMode('teaching')" class="mode-btn inactive">
+                👨‍🏫 教學演示模式
+            </div>
+            <div id="btnModeAssessment" onclick="setMode('assessment')" class="mode-btn active">
+                📝 分組考評模式
+            </div>
+        </div>
+
+        <!-- 學生資料區 (考評模式才顯示) -->
+        <div id="groupDataSection" class="mb-6 border-b border-gray-700 pb-6 transition-all duration-300">
+            <h2 class="text-xl font-bold mb-4 text-center text-blue-400">📝 小組資料登記</h2>
+            <div class="grid grid-cols-2 gap-4 mb-4">
+                <div>
+                    <label class="block text-sm text-gray-400 mb-1">班級</label>
+                    <input type="text" id="classInput" placeholder="例如: 701" class="input-dark">
+                </div>
+                <div>
+                    <label class="block text-sm text-gray-400 mb-1">組別</label>
+                    <input type="text" id="groupInput" placeholder="例如: 第3組" class="input-dark">
+                </div>
+            </div>
+            <div class="mb-4">
+                <label class="block text-sm text-gray-400 mb-1">小組成員座號 (用逗號隔開)</label>
+                <input type="text" id="membersSeatInput" placeholder="例如: 05, 12, 33" class="input-dark">
+            </div>
+            <div>
+                <label class="block text-sm text-gray-400 mb-1">小組成員姓名 (用逗號隔開)</label>
+                <input type="text" id="membersNameInput" placeholder="例如: 王小明, 李大華" class="input-dark">
+            </div>
+        </div>
+
+        <!-- 進貨單設定 -->
+        <h2 class="text-xl font-bold mb-4 text-center border-b border-gray-700 pb-2">📦 進貨單設定</h2>
+        
+        <div class="flex justify-end mb-2">
+            <button onclick="randomizeCounts()" class="text-sm bg-purple-600 hover:bg-purple-500 text-white px-3 py-1 rounded transition flex items-center gap-1">
+                🎲 隨機出題
+            </button>
+        </div>
+
+        <div class="space-y-4">
+            <div class="flex items-center justify-between">
+                <label class="flex items-center space-x-2">
+                    <span class="text-2xl">🔩</span>
+                    <span>螺絲釘 (常數項 1)</span>
+                </label>
+                <input type="number" id="inputConstant" min="0" max="8" value="3" class="w-20 bg-gray-700 border border-gray-600 rounded px-3 py-2 text-center text-white focus:outline-none focus:border-yellow-500">
+            </div>
+
+            <div class="flex items-center justify-between">
+                <label class="flex items-center space-x-2">
+                    <span class="text-2xl">🪛</span>
+                    <span>螺絲起子 (一次項 x)</span>
+                </label>
+                <input type="number" id="inputX" min="0" max="8" value="2" class="w-20 bg-gray-700 border border-gray-600 rounded px-3 py-2 text-center text-white focus:outline-none focus:border-yellow-500">
+            </div>
+
+            <div class="flex items-center justify-between">
+                <label class="flex items-center space-x-2">
+                    <span class="text-2xl">⚙️</span>
+                    <span>輪胎 (二次項 x²)</span>
+                </label>
+                <input type="number" id="inputX2" min="0" max="8" value="2" class="w-20 bg-gray-700 border border-gray-600 rounded px-3 py-2 text-center text-white focus:outline-none focus:border-yellow-500">
+            </div>
+        </div>
+
+        <button onclick="startGame()" class="w-full mt-6 bg-yellow-500 hover:bg-yellow-400 text-gray-900 font-bold py-3 px-4 rounded transition duration-200 transform hover:scale-105">
+            開始整理倉庫！
+        </button>
+    </div>
+
+    <!-- 遊戲區 (隱藏直到開始) -->
+    <div id="gamePanel" class="hidden w-full max-w-5xl flex flex-col gap-6">
+        
+        <!-- 操作提示 -->
+        <div class="flex justify-between items-center bg-gray-800 px-4 py-2 rounded-lg border border-gray-700 text-sm text-gray-400">
+            <span>💡 提示：拖曳零件，或點擊零件再點擊箱子。</span>
+            <button onclick="resetGame()" class="text-red-400 hover:text-red-300 underline">重置/回首頁</button>
+        </div>
+
+        <!-- 倉庫分類區 -->
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+            
+            <!-- x^2 區 -->
+            <div class="drop-zone bg-gray-800 border-2 border-dashed border-gray-600 rounded-xl p-4 min-h-[200px] flex flex-col relative" data-accept="x2" onclick="handleZoneClick('x2')">
+                <div class="absolute top-0 right-0 bg-blue-600 text-xs px-2 py-1 rounded-bl-lg rounded-tr-lg">二次項</div>
+                <div class="text-center mb-2 pointer-events-none">
+                    <span class="text-4xl block mb-1">⚙️</span>
+                    <h3 class="font-bold text-blue-400 text-xl">輪胎區 (x²)</h3>
+                </div>
+                <div id="zone-x2" class="flex-1 flex flex-wrap gap-2 content-start justify-center p-2 bg-gray-900/50 rounded-lg transition-colors"></div>
+            </div>
+
+            <!-- x 區 -->
+            <div class="drop-zone bg-gray-800 border-2 border-dashed border-gray-600 rounded-xl p-4 min-h-[200px] flex flex-col relative" data-accept="x" onclick="handleZoneClick('x')">
+                <div class="absolute top-0 right-0 bg-green-600 text-xs px-2 py-1 rounded-bl-lg rounded-tr-lg">一次項</div>
+                <div class="text-center mb-2 pointer-events-none">
+                    <span class="text-4xl block mb-1">🪛</span>
+                    <h3 class="font-bold text-green-400 text-xl">起子區 (x)</h3>
+                </div>
+                <div id="zone-x" class="flex-1 flex flex-wrap gap-2 content-start justify-center p-2 bg-gray-900/50 rounded-lg transition-colors"></div>
+            </div>
+
+            <!-- 常數區 -->
+            <div class="drop-zone bg-gray-800 border-2 border-dashed border-gray-600 rounded-xl p-4 min-h-[200px] flex flex-col relative" data-accept="constant" onclick="handleZoneClick('constant')">
+                <div class="absolute top-0 right-0 bg-gray-600 text-xs px-2 py-1 rounded-bl-lg rounded-tr-lg">常數項</div>
+                <div class="text-center mb-2 pointer-events-none">
+                    <span class="text-4xl block mb-1">🔩</span>
+                    <h3 class="font-bold text-gray-300 text-xl">螺絲區 (1)</h3>
+                </div>
+                <div id="zone-constant" class="flex-1 flex flex-wrap gap-2 content-start justify-center p-2 bg-gray-900/50 rounded-lg transition-colors"></div>
+            </div>
+        </div>
+
+        <!-- 待整理區 -->
+        <div class="bg-gray-800 p-4 rounded-xl border border-gray-700">
+            <h3 class="text-center text-gray-400 mb-2 text-sm uppercase tracking-widest">待整理零件</h3>
+            <div id="unsorted-area" class="min-h-[100px] bg-gray-900 rounded-lg p-4 flex flex-wrap gap-3 justify-center items-center"></div>
+        </div>
+    </div>
+
+    <!-- 勝利視窗 -->
+    <div id="winModal" class="hidden fixed inset-0 bg-black/80 z-50 flex items-center justify-center p-4 backdrop-blur-sm">
+        <div class="bg-gray-800 p-8 rounded-2xl max-w-md w-full text-center border-2 border-yellow-500 shadow-[0_0_30px_rgba(236,201,75,0.3)] transform scale-100 transition-transform">
+            <h2 class="text-4xl mb-4">🎉 整理完成！</h2>
+            <div class="text-left bg-gray-900 p-4 rounded-lg mb-6 font-mono text-lg">
+                <p class="text-gray-400 text-sm mb-2">多項式總結：</p>
+                <p id="resultText" class="text-yellow-400 font-bold text-xl break-words text-center"></p>
+            </div>
+            
+            <div class="flex flex-col gap-3">
+                <!-- 上傳區塊 (僅在考評模式顯示) -->
+                <div id="uploadSection" class="flex flex-col gap-2">
+                    <button id="uploadBtn" onclick="submitData()" class="bg-blue-600 hover:bg-blue-500 text-white font-bold py-3 px-6 rounded-lg text-lg transition shadow-lg flex items-center justify-center gap-2">
+                        <span>📤 上傳成績</span>
+                    </button>
+                    <div id="uploadStatus" class="text-sm text-gray-400 h-6"></div>
+                </div>
+                
+                <button onclick="resetGame()" class="bg-gray-700 hover:bg-gray-600 text-gray-300 py-2 px-6 rounded-lg text-sm transition">
+                    再玩一次 / 回首頁
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // ----------------------------------------------------
+        // 設定區：請將 Google Apps Script 發布後的網址填入下方引號中
+        // ----------------------------------------------------
+        const GAS_API_URL = "https://script.google.com/macros/s/AKfycbwiQPsSSI49Q87s1UmODOFhxR-OrPDxOoL-gVFFiRvw7yk-rYf_eDxAw6f3niyZPsgrvQ/exec"; 
+        // ----------------------------------------------------
+
+        // Game State
+        let selectedItem = null;
+        let totalItems = 0;
+        let currentMode = 'assessment'; // 'teaching' or 'assessment'
+
+        // SVG Templates
+        const icons = {
+            constant: `<svg width="40" height="40" viewBox="0 0 40 40" fill="none" xmlns="http://www.w3.org/2000/svg" class="drop-shadow-md"><circle cx="20" cy="20" r="14" fill="#A0AEC0" stroke="#718096" stroke-width="2"/><rect x="12" y="18" width="16" height="4" fill="#4A5568" rx="1"/><rect x="18" y="12" width="4" height="16" fill="#4A5568" rx="1"/></svg>`,
+            x: `<svg width="40" height="40" viewBox="0 0 40 40" fill="none" xmlns="http://www.w3.org/2000/svg" class="drop-shadow-md"><rect x="16" y="16" width="8" height="20" fill="#CBD5E0"/><path d="M14 4H26V16H14V4Z" fill="#F56565"/><rect x="18" y="36" width="4" height="2" fill="#718096"/></svg>`,
+            x2: `<svg width="48" height="48" viewBox="0 0 48 48" fill="none" xmlns="http://www.w3.org/2000/svg" class="drop-shadow-md"><circle cx="24" cy="24" r="18" stroke="#1A202C" stroke-width="8"/><circle cx="24" cy="24" r="8" fill="#4A5568"/></svg>`
+        };
+
+        // 初始化
+        window.onload = function() {
+            setMode('assessment'); // 預設為考評模式
+        };
+
+        // 模式切換邏輯
+        function setMode(mode) {
+            currentMode = mode;
+            const teachingBtn = document.getElementById('btnModeTeaching');
+            const assessmentBtn = document.getElementById('btnModeAssessment');
+            const groupDataSection = document.getElementById('groupDataSection');
+
+            if (mode === 'teaching') {
+                teachingBtn.classList.add('active');
+                teachingBtn.classList.remove('inactive');
+                assessmentBtn.classList.add('inactive');
+                assessmentBtn.classList.remove('active');
+                
+                // 隱藏資料輸入區
+                groupDataSection.classList.add('hidden');
+            } else {
+                assessmentBtn.classList.add('active');
+                assessmentBtn.classList.remove('inactive');
+                teachingBtn.classList.add('inactive');
+                teachingBtn.classList.remove('active');
+                
+                // 顯示資料輸入區
+                groupDataSection.classList.remove('hidden');
+            }
+        }
+
+        // 隨機出題功能
+        function randomizeCounts() {
+            document.getElementById('inputConstant').value = Math.floor(Math.random() * 6) + 1;
+            document.getElementById('inputX').value = Math.floor(Math.random() * 6) + 1;
+            document.getElementById('inputX2').value = Math.floor(Math.random() * 6) + 1;
+            
+            // 視覺回饋
+            const btn = document.querySelector('button[onclick="randomizeCounts()"]');
+            const originalText = btn.innerText;
+            btn.innerText = "✅ 已更新";
+            setTimeout(() => btn.innerText = originalText, 1000);
+        }
+
+        function startGame() {
+            // 只有在「分組考評模式」才檢查學生資料
+            if (currentMode === 'assessment') {
+                const classVal = document.getElementById('classInput').value.trim();
+                const groupVal = document.getElementById('groupInput').value.trim();
+                const seatsVal = document.getElementById('membersSeatInput').value.trim();
+                const namesVal = document.getElementById('membersNameInput').value.trim();
+
+                if (!classVal || !groupVal || !namesVal) {
+                    if(!confirm("⚠️ 您選擇了「分組考評模式」，但部分小組資料未填寫。\n確定要開始嗎？(未填寫可能無法正確上傳成績)")) {
+                        return;
+                    }
+                }
+            }
+
+            const countC = parseInt(document.getElementById('inputConstant').value) || 0;
+            const countX = parseInt(document.getElementById('inputX').value) || 0;
+            const countX2 = parseInt(document.getElementById('inputX2').value) || 0;
+
+            if (countC + countX + countX2 === 0) {
+                alert("請至少輸入一個零件數量！");
+                return;
+            }
+
+            // UI Switch
+            document.getElementById('setupPanel').classList.add('hidden');
+            document.getElementById('gamePanel').classList.remove('hidden');
+            document.getElementById('gamePanel').classList.add('flex');
+
+            // Reset Game Area
+            document.getElementById('unsorted-area').innerHTML = '';
+            document.getElementById('zone-constant').innerHTML = '';
+            document.getElementById('zone-x').innerHTML = '';
+            document.getElementById('zone-x2').innerHTML = '';
+
+            const items = [];
+            for(let i=0; i<countC; i++) items.push(createItem('constant'));
+            for(let i=0; i<countX; i++) items.push(createItem('x'));
+            for(let i=0; i<countX2; i++) items.push(createItem('x2'));
+
+            items.sort(() => Math.random() - 0.5);
+            const unsortedArea = document.getElementById('unsorted-area');
+            items.forEach((item, index) => {
+                item.style.animationDelay = `${index * 50}ms`;
+                unsortedArea.appendChild(item);
+            });
+
+            totalItems = items.length;
+        }
+
+        function createItem(type) {
+            const div = document.createElement('div');
+            div.className = 'game-item pop-in relative group';
+            div.setAttribute('draggable', 'true');
+            div.setAttribute('data-type', type);
+            div.innerHTML = icons[type];
+            
+            const tip = document.createElement('div');
+            tip.className = 'absolute -top-8 left-1/2 transform -translate-x-1/2 bg-black text-white text-xs px-2 py-1 rounded opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none whitespace-nowrap z-10';
+            tip.innerText = type === 'x2' ? 'x²' : (type === 'x' ? 'x' : '1');
+            div.appendChild(tip);
+
+            div.addEventListener('dragstart', handleDragStart);
+            div.addEventListener('click', handleClickSelect);
+
+            return div;
+        }
+
+        function resetGame() {
+            document.getElementById('gamePanel').classList.add('hidden');
+            document.getElementById('gamePanel').classList.remove('flex');
+            document.getElementById('winModal').classList.add('hidden');
+            document.getElementById('setupPanel').classList.remove('hidden');
+            
+            // 重置上傳按鈕狀態
+            const uploadBtn = document.getElementById('uploadBtn');
+            uploadBtn.disabled = false;
+            uploadBtn.innerHTML = '<span>📤 上傳成績</span>';
+            uploadBtn.classList.remove('bg-gray-500', 'cursor-not-allowed');
+            uploadBtn.classList.add('bg-blue-600');
+            document.getElementById('uploadStatus').innerText = '';
+            
+            selectedItem = null;
+        }
+
+        // --- Interaction Logic (Same) ---
+        function handleDragStart(e) {
+            e.dataTransfer.setData('text/plain', e.target.dataset.type);
+            e.dataTransfer.effectAllowed = 'move';
+            window.draggedElement = e.target;
+            if(selectedItem) selectedItem.classList.remove('selected');
+            selectedItem = e.target;
+            e.target.classList.add('selected');
+        }
+
+        document.querySelectorAll('.drop-zone').forEach(zone => {
+            zone.addEventListener('dragover', (e) => {
+                e.preventDefault();
+                zone.classList.add('drag-over');
+            });
+            zone.addEventListener('dragleave', (e) => {
+                zone.classList.remove('drag-over');
+            });
+            zone.addEventListener('drop', (e) => {
+                e.preventDefault();
+                zone.classList.remove('drag-over');
+                if (window.draggedElement) {
+                    attemptMove(window.draggedElement, zone.dataset.accept, zone.querySelector('div[id^="zone-"]'));
+                }
+            });
+        });
+
+        function handleClickSelect(e) {
+            const item = e.target.closest('.game-item');
+            if (!item) return;
+            if (selectedItem === item) {
+                item.classList.remove('selected');
+                selectedItem = null;
+            } else {
+                if (selectedItem) selectedItem.classList.remove('selected');
+                selectedItem = item;
+                item.classList.add('selected');
+            }
+            e.stopPropagation();
+        }
+
+        function handleZoneClick(zoneType) {
+            if (!selectedItem) return;
+            const targetContainer = document.getElementById(`zone-${zoneType}`);
+            attemptMove(selectedItem, zoneType, targetContainer);
+        }
+
+        document.addEventListener('click', (e) => {
+            if (!e.target.closest('.game-item') && !e.target.closest('.drop-zone')) {
+                if(selectedItem) {
+                    selectedItem.classList.remove('selected');
+                    selectedItem = null;
+                }
+            }
+        });
+
+        function attemptMove(item, targetType, targetContainer) {
+            const itemType = item.getAttribute('data-type');
+            const dropZone = targetContainer.closest('.drop-zone');
+
+            if (itemType === targetType) {
+                targetContainer.appendChild(item);
+                item.classList.remove('selected');
+                dropZone.classList.add('correct-flash');
+                setTimeout(() => dropZone.classList.remove('correct-flash'), 300);
+                selectedItem = null;
+                window.draggedElement = null;
+                checkWin();
+            } else {
+                dropZone.classList.add('wrong-flash');
+                setTimeout(() => dropZone.classList.remove('wrong-flash'), 500);
+                if (navigator.vibrate) navigator.vibrate(200);
+                if (selectedItem) {
+                    selectedItem.classList.remove('selected');
+                    selectedItem = null;
+                }
+            }
+        }
+
+        function checkWin() {
+            const unsorted = document.getElementById('unsorted-area');
+            if (unsorted.children.length === 0) {
+                setTimeout(showWin, 500);
+            }
+        }
+
+        function showWin() {
+            const cCount = document.getElementById('zone-constant').children.length;
+            const xCount = document.getElementById('zone-x').children.length;
+            const x2Count = document.getElementById('zone-x2').children.length;
+
+            const parts = [];
+            if (x2Count > 0) parts.push(`${x2Count > 1 ? x2Count : ''}x²`);
+            if (xCount > 0) parts.push(`${xCount > 1 ? xCount : ''}x`);
+            if (cCount > 0) parts.push(`${cCount}`);
+
+            document.getElementById('resultText').innerText = parts.join(" + ") || "0";
+            document.getElementById('winModal').classList.remove('hidden');
+            
+            // 根據模式顯示或隱藏上傳按鈕區塊
+            const uploadSection = document.getElementById('uploadSection');
+            if (currentMode === 'assessment') {
+                uploadSection.classList.remove('hidden');
+            } else {
+                uploadSection.classList.add('hidden');
+            }
+
+            createConfetti();
+        }
+
+        function createConfetti() {
+            for(let i=0; i<30; i++) {
+                const conf = document.createElement('div');
+                conf.innerText = ['🔩', '🪛', '⚙️', '✨', '🎉'][Math.floor(Math.random()*5)];
+                conf.style.position = 'fixed';
+                conf.style.left = Math.random() * 100 + 'vw';
+                conf.style.top = '-50px';
+                conf.style.fontSize = (Math.random() * 20 + 20) + 'px';
+                conf.style.animation = `dropConfetti ${Math.random() * 2 + 1}s linear forwards`;
+                document.body.appendChild(conf);
+                setTimeout(() => conf.remove(), 4000);
+            }
+        }
+
+        const style = document.createElement('style');
+        style.innerHTML = `@keyframes dropConfetti { to { transform: translateY(110vh) rotate(720deg); } }`;
+        document.head.appendChild(style);
+
+        // --- GAS Upload Logic ---
+        function submitData() {
+            if (!GAS_API_URL) {
+                alert("尚未設定 Google Apps Script 網址！請通知老師設定。");
+                return;
+            }
+
+            const statusDiv = document.getElementById('uploadStatus');
+            const btn = document.getElementById('uploadBtn');
+            
+            // Collect Data
+            const data = {
+                timestamp: new Date().toLocaleString(),
+                class: document.getElementById('classInput').value,
+                group: document.getElementById('groupInput').value,
+                seats: document.getElementById('membersSeatInput').value,
+                names: document.getElementById('membersNameInput').value,
+                result: document.getElementById('resultText').innerText,
+                status: "完成"
+            };
+
+            // UI Loading State
+            btn.disabled = true;
+            btn.innerHTML = '<span>⏳ 上傳中...</span>';
+            btn.classList.add('bg-gray-500', 'cursor-not-allowed');
+            statusDiv.innerText = "";
+
+            // Send to GAS
+            fetch(GAS_API_URL, {
+                method: 'POST',
+                body: JSON.stringify(data),
+                mode: 'no-cors',
+                headers: {
+                    'Content-Type': 'text/plain'
+                }
+            })
+            .then(() => {
+                btn.innerHTML = '<span>✅ 上傳成功</span>';
+                btn.classList.remove('bg-blue-600');
+                btn.classList.add('bg-green-600');
+                statusDiv.innerText = "資料已送出至老師的試算表";
+                statusDiv.className = "text-sm text-green-400 h-6";
+            })
+            .catch(err => {
+                console.error(err);
+                btn.innerHTML = '<span>❌ 上傳失敗</span>';
+                btn.disabled = false;
+                btn.classList.remove('bg-gray-500', 'cursor-not-allowed');
+                btn.classList.add('bg-red-600');
+                statusDiv.innerText = "請檢查網路連線或稍後再試";
+                statusDiv.className = "text-sm text-red-400 h-6";
+            });
+        }
+    </script>
+</body>
+</html>
